@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legacy AI Pro - Unlimited Mode</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/tesseract.js@v2.1.0/dist/tesseract.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-deep: #050b18; --glass: rgba(255, 255, 255, 0.03); --border: rgba(255, 255, 255, 0.1); }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(circle at top left, #1e293b, #050b18); color: white; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        .glass-container { background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--border); border-radius: 24px; }
+        .grid-header { display: grid; grid-template-columns: 80px repeat(5, 1fr); }
+        .grid-body { display: grid; grid-template-columns: 80px repeat(5, 1fr); overflow-y: auto; flex: 1; }
+        .time-cell { height: 120px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); position: relative; display: flex; gap: 4px; padding: 4px; overflow: hidden; }
+        .hour-label { font-size: 11px; color: #94a3b8; text-align: center; border-right: 1px solid var(--border); display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.2); }
+        
+        .reservation-card {
+            flex: 1;
+            min-width: 80px;
+            border-radius: 12px;
+            padding: 10px;
+            font-size: 11px;
+            border-left: 4px solid white;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.4);
+            position: relative;
+            transition: all 0.2s ease;
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .reservation-card:hover { transform: translateY(-2px); filter: brightness(1.1); }
+        .delete-btn { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.3); border-radius: 50%; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; transition: 0.2s; }
+        .reservation-card:hover .delete-btn { opacity: 1; }
+        .delete-btn:hover { background: #ef4444; }
+
+        @keyframes popIn { from { opacity: 0; scale: 0.9; } to { opacity: 1; scale: 1; } }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body class="p-4 md:p-6 gap-6">
+
+    <header class="flex justify-between items-center shrink-0">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-gradient-to-tr from-emerald-400 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                <span class="text-2xl italic font-black text-white">L</span>
+            </div>
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tight italic">LEGACY AI <span class="text-emerald-400 font-normal">PRO</span></h1>
+            </div>
+        </div>
+
+        <div class="flex gap-4">
+            <div class="flex bg-slate-800/50 p-1 rounded-xl border border-white/5 items-center">
+                <button onclick="changeWeek(-1)" class="p-2 hover:bg-white/10 rounded-lg">←</button>
+                <span id="week-display" class="px-4 text-xs font-bold uppercase tracking-widest">Abril 13 - 17</span>
+                <button onclick="changeWeek(1)" class="p-2 hover:bg-white/10 rounded-lg">→</button>
+            </div>
+            <label class="cursor-pointer bg-emerald-500 hover:bg-emerald-400 text-black px-6 py-3 rounded-xl font-bold transition flex items-center gap-2 shadow-xl shadow-emerald-500/20">
+                <span>⚡</span> SUBIR CAPTURA
+                <input type="file" id="uploader" class="hidden" accept="image/*" onchange="handleAIUpload(event)">
+            </label>
+        </div>
+    </header>
+
+    <div class="flex gap-6 flex-1 overflow-hidden">
+        <aside class="w-72 flex flex-col gap-6 shrink-0">
+            <div class="glass-container p-5">
+                <h3 class="text-[10px] font-bold text-slate-500 uppercase mb-3 tracking-widest">IA Status</h3>
+                <div id="ai-log" class="p-3 bg-black/40 rounded-xl border border-white/5 text-[11px] text-slate-300">
+                    <span class="text-emerald-500 animate-pulse">●</span> Sistema Multireserva Activo.
+                </div>
+            </div>
+            <div class="glass-container p-5 flex-1 overflow-y-auto">
+                <h3 class="text-[10px] font-bold text-slate-500 uppercase mb-3 tracking-widest">Inventario de Salas</h3>
+                <div id="room-stats" class="space-y-2"></div>
+            </div>
+        </aside>
+
+        <main class="flex-1 glass-container overflow-hidden flex flex-col">
+            <div class="grid-header bg-white/5 border-b border-white/10 shrink-0">
+                <div class="p-4 border-r border-white/10"></div>
+                <div class="p-4 text-center border-r border-white/10 text-[10px] font-bold text-slate-400">LUNES</div>
+                <div class="p-4 text-center border-r border-white/10 text-[10px] font-bold text-slate-400">MARTES</div>
+                <div class="p-4 text-center border-r border-white/10 text-[10px] font-bold text-slate-400">MIÉRCOLES</div>
+                <div class="p-4 text-center border-r border-white/10 text-[10px] font-bold text-slate-400">JUEVES</div>
+                <div class="p-4 text-center text-[10px] font-bold text-slate-400">VIERNES</div>
+            </div>
+
+            <div class="grid-body" id="calendar-grid"></div>
+        </main>
+    </div>
+
+    <script>
+        // Cargar datos reales o mock si está vacío
+        let reservations = JSON.parse(localStorage.getItem('legacy_v3')) || [
+            { id: 1, day: 2, hour: 16, duration: 2, room: 'L721', user: 'Jorge Hugo', color: '#10b981' },
+            { id: 2, day: 3, hour: 13, duration: 3, room: 'L706', user: 'Jorge Hugo', color: '#0ea5e9' }
+        ];
+
+        const colors = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+            
+            for (let h = 8; h <= 20; h++) {
+                const hourText = h > 12 ? `${h-12} PM` : `${h} AM`;
+                grid.innerHTML += `<div class="hour-label">${hourText}</div>`;
+                
+                for (let d = 1; d <= 5; d++) {
+                    const cellReservations = reservations.filter(r => r.day === d && r.hour === h);
+                    let cardsHtml = '';
+                    
+                    cellReservations.forEach(res => {
+                        cardsHtml += `
+                            <div class="reservation-card" style="background: ${res.color}25; border-color: ${res.color}; height: ${res.duration * 110}px;">
+                                <div class="delete-btn" onclick="deleteReservation(${res.id})">×</div>
+                                <p class="font-black text-white uppercase">${res.room}</p>
+                                <p class="opacity-60 text-[9px] font-bold mb-1">${res.user}</p>
+                                <p class="text-[9px] font-mono bg-black/20 rounded px-1 w-fit">${h}:00 - ${h+res.duration}:00</p>
+                            </div>
+                        `;
+                    });
+                    
+                    grid.innerHTML += `<div class="time-cell">${cardsHtml}</div>`;
+                }
+            }
+            updateStats();
+            localStorage.setItem('legacy_v3', JSON.stringify(reservations));
+        }
+
+        function deleteReservation(id) {
+            reservations = reservations.filter(r => r.id !== id);
+            renderCalendar();
+            document.getElementById('ai-log').innerHTML = `<span class="text-red-400">✖ Reserva eliminada.</span>`;
+        }
+
+        async function handleAIUpload(event) {
+            const file = event.target.files[0];
+            const log = document.getElementById('ai-log');
+            if (!file) return;
+
+            log.innerHTML = `<span class="text-emerald-400 animate-bounce">🤖 Analizando patrones...</span>`;
+            
+            // Simulación IA mejorada para multireserva
+            setTimeout(() => {
+                const newId = Date.now();
+                const randomRoom = "L" + Math.floor(Math.random() * 900 + 100);
+                const randomHour = Math.floor(Math.random() * (18 - 8) + 8);
+                const randomDay = Math.floor(Math.random() * 5 + 1);
+
+                const newRes = { 
+                    id: newId,
+                    day: randomDay, 
+                    hour: randomHour, 
+                    duration: 2, 
+                    room: randomRoom, 
+                    user: 'Jorge Hugo', 
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                };
+
+                reservations.push(newRes);
+                renderCalendar();
+                log.innerHTML = `<span class="text-emerald-400">✔ Detectada ${newRes.room}</span><br>Agregada exitosamente.`;
+            }, 1500);
+        }
+
+        function updateStats() {
+            const stats = document.getElementById('room-stats');
+            const rooms = [...new Set(reservations.map(r => r.room))];
+            stats.innerHTML = rooms.map(room => `
+                <div class="flex justify-between items-center p-3 bg-white/5 rounded-xl border border-white/5 hover:bg-white/10 transition">
+                    <span class="text-[10px] font-bold">${room}</span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]"></span>
+                </div>
+            `).join('');
+        }
+
+        renderCalendar();
+    </script>
+</body>
+</html>
